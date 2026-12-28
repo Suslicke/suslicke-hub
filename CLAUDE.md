@@ -16,7 +16,7 @@ This is the **personal** site: it sells the acquaintance; the studio site (susli
 web/   Next.js 15 site  (TypeScript, App Router)
 hub/   suslicke-hub     (FastAPI + aiogram bot + SQLAlchemy async, Python 3.12)
 docker-compose.yml      project name PINNED: `name: suslicke` (see Deploy)
-deploy/                 nginx vhost + placeholder page as deployed (reference copies)
+deploy/                 suslicke.caddy = the live site config (reference copy); nginx vhost + placeholder = the old netcup setup
 ```
 
 The old terminal-UI suslicke.com was fully replaced by this project (2026-07).
@@ -64,20 +64,22 @@ cd hub && uv run --with pytest --no-project python -m pytest tests
 python3 -m py_compile hub/app/*.py
 # deploy (manual for now; CI is a TODO)
 rsync -az --delete --exclude .env --exclude .git --exclude node_modules --exclude .next \
-  --exclude __pycache__ --exclude .pytest_cache ./ netcup:/opt/suslicke/
-ssh netcup 'cd /opt/suslicke && docker compose build && docker compose up -d'
+  --exclude __pycache__ --exclude .pytest_cache ./ netcup-observ:/opt/suslicke/
+ssh netcup-observ 'cd /opt/suslicke && docker compose build && docker compose up -d'
 ```
 
-## Deploy (netcup VPS — deliberately NOT Cloudflare)
+## Deploy (netcup-observ VPS — deliberately NOT Cloudflare)
 
-Owner's explicit decision: self-hosted on the netcup box (ssh alias `netcup`), same server as suslicketeam-platform/Twenty/loyrush. **Do not move this to Cloudflare.**
+Owner's explicit decision: self-hosted, since 2026-12-28 on `netcup-observ` (159.195.27.33, ssh alias `netcup-observ`), same server as suslicketeam-platform/Twenty/admin-hub. **Do not move this to Cloudflare.** The old `netcup` box is being retired: its nginx only forwards suslicke.com here until DNS is switched.
 
 - `/opt/suslicke`, compose project **pinned `name: suslicke`** — volumes (`suslicke_pgdata`, `suslicke_hubdata`) and the network are project-name-prefixed; the pin makes them survive a directory rename (lesson from renaming /opt/platform).
 - **Ports (block 18xxx, all 127.0.0.1 only)**: web `18000`, hub `18001`, postgres `18432`. Other projects own 17xxx (platform), 81xx (loyrush), 4000 (twenty), 543xx (supabase).
-- nginx `/etc/nginx/conf.d/suslicke.com.conf`: `/` → web; `/qr`, `/api/*`, `/hub` → hub; **`@qr_fallback`** — on hub 502 nginx itself 307s with default UTM (the shirt QR survives a dead backend); `client_max_body_size 6m` on /hub (uploads). Reference copy in `deploy/`.
-- TLS: certbot **webroot HTTP-01** for suslicke.com (the studio's wildcard covers only *.suslicketeam.com). Auto-renews via certbot.timer. No `www` DNS record yet (re-issue with `-d www.suslicke.com` if added).
+- **Service names are load-bearing:** `suslicke-web` / `suslicke-hub` join the shared network `caddy-edge`, where compose adds the service name as an alias. Never rename them to `web`, `hub`, `postgres` or `redis`: they would take over Checkist's or admin-hub's traffic.
+- Shared Caddy (container `checkist-proxy-1`), site file `/etc/checkist-sites/suslicke.caddy`, copy in `deploy/suslicke.caddy`: `/` → web; `/qr`, `/api/*`, `/hub` → hub; on hub 502/503/504 **Caddy itself 307s `/qr`** with default UTM (the shirt QR survives a dead backend); 6 MB body limit on the hub (uploads). Apply: `docker exec checkist-proxy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, then `caddy reload` with the same flags.
+- TLS: Caddy gets and renews the certificate itself. No `www` DNS record yet.
+- Backups: nightly life-backup on the same box (`/opt/admin-hub/backup/targets.conf`, target `suslicke`): database, `/opt/suslicke` incl. `.env`, uploads.
 - **Secrets** in `/opt/suslicke/.env` (chmod 600, NEVER in git): `BOT_TOKEN`, `ADMIN_CHAT_ID`, `HUB_ADMIN_PASSWORD`, `POSTGRES_*`, `DATABASE_URL`, `NEXT_PUBLIC_POSTHOG_KEY/HOST`, `NEXT_PUBLIC_GA_ID`, `NEXT_PUBLIC_YANDEX_METRIKA_ID`. `NEXT_PUBLIC_*` are **build-time**: Dockerfile ARGs, passed via compose `build.args` (compose interpolates them from .env). Changing them requires `docker compose build web`.
-- Monitoring: uptime-kuma already runs on the box (:3001) — /qr (expect 307) and /api/event-status belong there.
+- Monitoring: uptime-kuma still runs on the old netcup box (:3001) — /qr (expect 307) and /api/event-status belong there.
 
 ## Gotchas (each cost a debug cycle — don't relearn)
 

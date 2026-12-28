@@ -3,8 +3,14 @@
 # project-name-prefixed, so pin it before anything depends on it).
 name: suslicke
 
+# Lives on netcup-observ behind the shared Caddy (network caddy-edge). Compose adds the
+# service NAME as an alias on every network, so a service on caddy-edge must never be
+# called web, hub, postgres or redis: it would take over Checkist's or admin-hub's traffic.
 services:
-  web:
+  suslicke-web:
+    image: suslicke-web:latest
+    container_name: suslicke-web
+    networks: [default, caddy-edge]
     build:
       context: ./web
       args:
@@ -32,7 +38,10 @@ services:
       retries: 10
     restart: always
 
-  hub:
+  suslicke-hub:
+    image: suslicke-hub:latest
+    container_name: suslicke-hub
+    networks: [default, caddy-edge]
     build: ./hub
     env_file: .env
     ports:
@@ -43,6 +52,10 @@ services:
       postgres:
         condition: service_healthy
     restart: always
+
+networks:
+  caddy-edge:
+    external: true
 
 volumes:
   pgdata:

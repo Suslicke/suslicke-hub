@@ -1,0 +1,40 @@
+# suslicke.com: /opt/suslicke, containers suslicke-web + suslicke-hub on caddy-edge.
+# Installed as /etc/checkist-sites/suslicke.caddy on netcup-observ.
+# trusted_proxies: until DNS points here, visitors arrive through nginx on the old netcup box.
+# The hub reads the first X-Forwarded-For address, so keep the one nginx sent.
+suslicke.com {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# The shirt QR must never dead-end: if the hub is down, Caddy itself redirects.
+	handle /qr {
+		reverse_proxy suslicke-hub:8000 {
+			trusted_proxies 152.53.147.122
+			@down status 502 503 504
+			handle_response @down {
+				redir * "/?utm_source=shirt&utm_medium=offline&utm_campaign=networking" 307
+			}
+		}
+	}
+	@hub path /hub /hub/* /api/*
+	handle @hub {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy suslicke-hub:8000 {
+			trusted_proxies 152.53.147.122
+		}
+	}
+	handle {
+		reverse_proxy suslicke-web:3000 {
+			trusted_proxies 152.53.147.122
+		}
+	}
+	handle_errors 502 503 504 {
+		@qr path /qr
+		redir @qr "/?utm_source=shirt&utm_medium=offline&utm_campaign=networking" 307
+	}
+}

@@ -25,7 +25,7 @@ pnpm typecheck && pnpm check:messages && pnpm lint && pnpm build   # the gate
 cd hub && uv run --with pytest --no-project python -m pytest tests # helper tests
 ```
 
-Prod: netcup VPS, `/opt/suslicke` (compose project `suslicke`), ports 127.0.0.1: 18000 web / 18001 hub / 18432 postgres. Secrets live in `/opt/suslicke/.env` (chmod 600, never committed).
+Prod: netcup-observ VPS behind the shared Caddy, `/opt/suslicke` (compose project `suslicke`), ports 127.0.0.1: 18000 web / 18001 hub / 18432 postgres. Secrets live in `/opt/suslicke/.env` (chmod 600, never committed).
 
 Architecture details, conventions, gotchas and the deploy runbook: see [CLAUDE.md](CLAUDE.md).
 Design history: suslicketeam repo, `docs/plans/2026-07-13-suslicke-personal-site-design.md`.
