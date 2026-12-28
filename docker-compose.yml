@@ -26,6 +26,10 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    # The hub also sits on caddy-edge: it must look the database up by a name nobody else can have.
+    networks:
+      default:
+        aliases: [suslicke-postgres]
     env_file: .env
     ports:
       - "127.0.0.1:18432:5432"
